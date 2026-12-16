@@ -1,0 +1,57 @@
+.container {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.polls {
+  list-style: none;
+  padding: 0;
+}
+
+.polls li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .75rem 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.status {
+  color: #6b7280;
+}
+
+.error {
+  color: #b91c1c;
+}
+
+.primary,
+.danger {
+  border: 0;
+  padding: .5rem .75rem;
+  border-radius: .375rem;
+  color: white;
+  cursor: pointer;
+}
+
+.primary {
+  background: #2563eb;
+  text-decoration: none;
+}
+
+.danger {
+  background: #b91c1c;
+}
+
+.danger:disabled {
+  opacity: .6;
+}

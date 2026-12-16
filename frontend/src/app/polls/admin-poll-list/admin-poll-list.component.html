@@ -1,0 +1,29 @@
+<main class="container" role="main">
+  <header class="toolbar">
+    <h1>Опитування</h1>
+    <a routerLink="/admin/polls/new" class="primary">Створити опитування</a>
+  </header>
+
+  @if (deleteError()) { <p class="error" role="alert">{{ deleteError() }}</p> }
+
+  @if (loading()) {
+  <p class="status" role="status">Завантаження…</p>
+  } @else if (loadError()) {
+  <p class="error" role="alert">{{ loadError() }}</p>
+  <button type="button" (click)="load()">Спробувати ще раз</button>
+  } @else {
+  <ul class="polls">
+    @for (poll of polls(); track poll.id) {
+    <li>
+      <a [routerLink]="['/admin/polls', poll.id]">{{ poll.question }}</a>
+      <button type="button" class="danger" [disabled]="deletingIds().has(poll.id)"
+        [attr.aria-label]="'Видалити опитування: ' + poll.question" (click)="deletePoll(poll)">
+        Видалити
+      </button>
+    </li>
+    } @empty {
+    <li class="status">Опитувань поки немає.</li>
+    }
+  </ul>
+  }
+</main>

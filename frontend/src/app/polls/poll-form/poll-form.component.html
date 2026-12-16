@@ -1,0 +1,61 @@
+<main class="container" role="main">
+  <a routerLink="/admin/polls">← До списку</a>
+  <h1>{{ id === null ? 'Нове опитування' : 'Опитування' }}</h1>
+
+  @if (loading()) {
+  <p class="muted" role="status">Завантаження…</p>
+  } @else if (loadError()) {
+  <p class="error" role="alert">{{ loadError() }}</p>
+  <button type="button" (click)="load()">Спробувати ще раз</button>
+  } @else {
+  @if (locked) {
+  <p class="muted">У цьому опитуванні вже є голоси, тому його не можна змінити.</p>
+  }
+  @if (errorMsg()) { <p class="error" role="alert">{{ errorMsg() }}</p> }
+
+  <form (ngSubmit)="onSubmit()" [formGroup]="form">
+    <label for="question">Запитання</label>
+    <input id="question" type="text" formControlName="question" maxlength="300" />
+    @if (form.controls.question.touched && form.controls.question.invalid) {
+    <p class="error">Запитання має містити від 5 до 300 символів.</p>
+    }
+
+    <fieldset formArrayName="options">
+      <legend>Варіанти відповіді (від {{ minOptions }} до {{ maxOptions }})</legend>
+      @for (option of options.controls; track option; let i = $index) {
+      <div class="option" [formGroupName]="i">
+        <input type="text" formControlName="text" maxlength="100" [attr.aria-label]="'Варіант ' + (i + 1)" />
+        @if (!locked) {
+        <button type="button" [disabled]="options.length <= minOptions" (click)="removeOption(i)"
+          [attr.aria-label]="'Прибрати варіант ' + (i + 1)">✕</button>
+        }
+      </div>
+      @if (option.controls.text.touched && option.controls.text.invalid) {
+      <p class="error">Введіть текст варіанта (до 100 символів).</p>
+      }
+      }
+      @if (!locked) {
+      <button type="button" [disabled]="options.length >= maxOptions" (click)="addOption()">Додати варіант</button>
+      }
+    </fieldset>
+
+    @if (!locked) {
+    <button type="submit" class="primary" [disabled]="submitting() || form.invalid">
+      {{ id === null ? 'Створити' : 'Зберегти' }}
+    </button>
+    }
+  </form>
+
+  @if (poll(); as current) {
+  <section aria-labelledby="results-title">
+    <h2 id="results-title">Результати</h2>
+    <p>Усього голосів: {{ current.totalVotes }}</p>
+    <ul>
+      @for (option of current.options; track option.id) {
+      <li>{{ option.text }}: {{ option.votes }}</li>
+      }
+    </ul>
+  </section>
+  }
+  }
+</main>

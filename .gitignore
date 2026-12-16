@@ -1,0 +1,22 @@
+# Залежності
+node_modules/
+
+# Результати збірки та кеш
+dist/
+out-tsc/
+coverage/
+.angular/
+
+# Тимчасовий файл запису бази
+backend/data/db.json.tmp
+
+# Локальні налаштування та секрети
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Логи та системні файли
+*.log
+.DS_Store
+Thumbs.db
