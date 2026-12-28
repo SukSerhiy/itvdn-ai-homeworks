@@ -1,0 +1,53 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String    @id @default(uuid())
+  email                 String    @unique
+  name                  String
+  passwordHash          String
+  confirmationDigest    String?   @unique
+  confirmationExpiresAt DateTime? @db.Timestamptz
+  emailVerifiedAt       DateTime? @db.Timestamptz
+  createdAt             DateTime  @default(now()) @db.Timestamptz
+  sessions              Session[]
+}
+
+model Session {
+  digest    String   @id
+  expiresAt DateTime @db.Timestamptz
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([userId])
+}
+
+model Package {
+  name        String           @id
+  description String?
+  latest      String?
+  homepage    String?
+  repository  String?
+  created     DateTime?        @db.Timestamptz
+  fetchedAt   DateTime         @db.Timestamptz
+  versions    PackageVersion[]
+}
+
+model PackageVersion {
+  name         String
+  package      Package   @relation(fields: [name], references: [name], onDelete: Cascade)
+  version      String
+  published    DateTime? @db.Timestamptz
+  license      String?
+  deprecated   String?
+  dependencies Json?
+
+  @@id([name, version])
+}
