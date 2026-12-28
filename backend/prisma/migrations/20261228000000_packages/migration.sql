@@ -25,3 +25,4 @@ CREATE TABLE "PackageVersion" (
 
 -- AddForeignKey
 ALTER TABLE "PackageVersion" ADD CONSTRAINT "PackageVersion_name_fkey" FOREIGN KEY ("name") REFERENCES "Package"("name") ON DELETE CASCADE ON UPDATE CASCADE;
+
