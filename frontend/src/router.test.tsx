@@ -348,3 +348,97 @@ it.each([
   await user.click(screen.getByRole("button", { name: "Log in" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(message);
 });
+
+it("resets pagination and opens a scoped result for guests", async () => {
+  const name = "@scope/tool";
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.startsWith("/api/auth")) return new Response(null, { status: 401 });
+    calls.push(url);
+    if (url.includes("details"))
+      return Response.json({
+        name,
+        latest: "1.0.0",
+        fetchedAt: new Date().toISOString(),
+        version: { dependencies: { react: "^19" } },
+      });
+    return Response.json({ items: [{ name }], more: true });
+  });
+  const history = visit("/packages");
+  const user = userEvent.setup();
+  const input = await screen.findByLabelText("Package name or keywords");
+  await user.type(input, "   {Enter}");
+  expect(calls).toEqual([]);
+  await user.type(input, "tool{Enter}");
+  await user.click(await screen.findByText("Next"));
+  await screen.findByText("Page 2");
+  const search = screen.getByLabelText("Package name or keywords");
+  await user.clear(search);
+  await user.type(search, name + "{Enter}");
+  await screen.findByText("Page 1");
+  expect(calls.at(-1)).toBe("/api/packages?q=%40scope%2Ftool&page=1");
+  await user.click(await screen.findByText(name));
+  await screen.findByText("^19");
+  expect(calls.at(-1)).toBe("/api/packages/details?name=%40scope%2Ftool");
+  expect(decodeURIComponent(history.location.pathname)).toBe(
+    "/packages/" + name,
+  );
+});
+
+it("retries the same search after an unavailable search endpoint", async () => {
+  let attempts = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.startsWith("/api/auth")) return new Response(null, { status: 401 });
+    if (++attempts === 1) return new Response(null, { status: 404 });
+    return Response.json({ items: [{ name: "react" }], more: false });
+  });
+  visit("/packages?q=react&page=1");
+  await screen.findByText("Unable to load npm data.");
+  await userEvent.click(screen.getByRole("button", { name: "Search" }));
+  await screen.findByText("react");
+  expect(screen.queryByText("Page 1")).toBeNull();
+  expect(attempts).toBe(2);
+});
+
+it.each(["123", "true", "null", "1.00", "9007199254740993"])(
+  "preserves search text %s from a direct URL",
+  async (q) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/api/auth")
+          ? new Response(null, { status: 401 })
+          : Response.json({ items: [], more: false }),
+      ),
+    );
+    visit("/packages?q=" + q);
+    await screen.findByText("No packages found.");
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/packages?q=" + q + "&page=1",
+      expect.anything(),
+    );
+    expect(screen.queryByText("Page 1")).toBeNull();
+  },
+);
+
+it("marks stale package metadata and retries the request", async () => {
+  let stale = true;
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.startsWith("/api/auth")
+      ? new Response(null, { status: 401 })
+      : Response.json({
+          name: "react",
+          latest: stale ? "1.0.0" : "2.0.0",
+          stale,
+          fetchedAt: new Date().toISOString(),
+          version: null,
+        }),
+  );
+  visit("/packages/react");
+  await screen.findByText(/Stale data/);
+  await screen.findByText("1.0.0");
+  stale = false;
+  await userEvent.click(screen.getByText("Retry"));
+  await screen.findByText("2.0.0");
+  expect(screen.queryByText(/Stale data/)).toBeNull();
+});

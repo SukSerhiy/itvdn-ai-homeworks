@@ -1,7 +1,9 @@
+import { Packages, PackageDetails } from "./pages/Packages";
 import {
   createRootRoute,
   createRoute,
   createRouter,
+  defaultParseSearch,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { Layout } from "./components/Layout";
@@ -33,7 +35,12 @@ function page<const Path extends string>(
   return createRoute({
     getParentRoute: () => root,
     path,
-    component: path === "/profile" ? Profile : Placeholder,
+    component:
+      path === "/profile"
+        ? Profile
+        : path === "/packages/$name"
+          ? PackageDetails
+          : Placeholder,
     staticData: {
       title,
       description,
@@ -74,7 +81,24 @@ const routeTree = root.addChildren([
     staticData: { title: "Create account" },
   }),
   page("/", "Dashboard", "Overview of your projects and tracked packages."),
-  page("/packages", "Packages", "Search for public npm packages here."),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/packages",
+    component: Packages,
+    staticData: { title: "Packages" },
+    validateSearch: (
+      s: Record<string, unknown>,
+    ): { q?: string; page?: number } => ({
+      q: typeof s.q === "string" ? s.q.trim().slice(0, 214) : "",
+      page:
+        typeof s.page === "number" &&
+        Number.isInteger(s.page) &&
+        s.page > 0 &&
+        s.page <= 1000
+          ? s.page
+          : 1,
+    }),
+  }),
   page(
     "/packages/$name",
     "Package Details",
@@ -103,5 +127,16 @@ const routeTree = root.addChildren([
   page("/profile", "Profile", "Your account settings will appear here."),
 ]);
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, history, notFoundMode: "root" });
+  return createRouter({
+    routeTree,
+    history,
+    notFoundMode: "root",
+    parseSearch(raw) {
+      const params = defaultParseSearch(raw);
+      if ("q" in params && typeof params.q !== "string") {
+        params.q = new URLSearchParams(raw).get("q");
+      }
+      return params;
+    },
+  });
 }

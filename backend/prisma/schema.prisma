@@ -28,3 +28,26 @@ model Session {
   @@index([expiresAt])
   @@index([userId])
 }
+
+model Package {
+  name        String           @id
+  description String?
+  latest      String?
+  homepage    String?
+  repository  String?
+  created     DateTime?        @db.Timestamptz
+  fetchedAt   DateTime         @db.Timestamptz
+  versions    PackageVersion[]
+}
+
+model PackageVersion {
+  name         String
+  package      Package   @relation(fields: [name], references: [name], onDelete: Cascade)
+  version      String
+  published    DateTime? @db.Timestamptz
+  license      String?
+  deprecated   String?
+  dependencies Json?
+
+  @@id([name, version])
+}

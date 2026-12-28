@@ -66,7 +66,7 @@ function Sidebar({ onSelect }: { onSelect?: () => void }) {
         >
           <MenuLink
             to={to}
-            activeOptions={{ exact: to !== parent }}
+            activeOptions={{ exact: to !== parent, includeSearch: false }}
             onClick={onSelect}
             className="flex items-center gap-5 rounded-[10px] px-5 py-3 text-lg hover:bg-slate-100 data-[status=active]:bg-indigo-50 data-[status=active]:font-semibold data-[status=active]:text-accent"
           >
@@ -170,15 +170,20 @@ export function Layout() {
             </ShortcutLink>
           )}
           <span className="mr-auto truncate">{title}</span>
-          <label className="hidden h-11 w-1/3 max-w-[362px] items-center gap-4 rounded-xl border border-slate-300 px-4 focus-within:border-accent lg:flex">
+          <form
+            action="/packages"
+            className="hidden h-11 w-1/3 max-w-[362px] items-center gap-4 rounded-xl border border-slate-300 px-4 focus-within:border-accent lg:flex"
+          >
             <Search size={22} />
             <input
               type="search"
+              name="q"
+              maxLength={214}
               className="min-w-0 flex-1 placeholder:text-muted"
               aria-label="Search packages"
               placeholder="Search packages..."
             />
-          </label>
+          </form>
           {user && (
             <ShortcutLink
               to="/profile"

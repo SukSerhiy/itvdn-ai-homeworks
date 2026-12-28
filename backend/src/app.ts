@@ -1,3 +1,5 @@
+import { PackagesController, PackagesService } from "./packages";
+import { Registry } from "./registry";
 import { MailService } from "./mail.service";
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
@@ -11,8 +13,10 @@ import { AuthService } from "./auth.service";
 
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }])],
-  controllers: [AuthController],
+  controllers: [AuthController, PackagesController],
   providers: [
+    PackagesService,
+    Registry,
     AuthService,
     MailService,
     PrismaClient,
