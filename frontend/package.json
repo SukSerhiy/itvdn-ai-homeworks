@@ -1,0 +1,40 @@
+{
+  "name": "dev-radar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "format": "prettier --write src"
+  },
+  "dependencies": {
+    "react": "^19",
+    "react-dom": "^19",
+    "@tanstack/react-router": "^1",
+    "lucide-react": "^0.562.0",
+    "@radix-ui/react-dialog": "^1",
+    "clsx": "^2",
+    "tailwind-merge": "^3",
+    "@fontsource-variable/inter": "^5"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "vite": "^7",
+    "typescript": "~5.9.3",
+    "tailwindcss": "^4",
+    "@tailwindcss/vite": "^4",
+    "eslint": "^9",
+    "@eslint/js": "^9",
+    "typescript-eslint": "^8",
+    "prettier": "^3",
+    "vitest": "^4",
+    "jsdom": "^27",
+    "@testing-library/react": "^16",
+    "@testing-library/user-event": "^14"
+  }
+}
