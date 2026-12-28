@@ -1,3 +1,6 @@
+import { Navigate, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { sessionKey, submitAuth, useSession } from "../lib/auth";
 import {
   createLink,
   Link as MenuLink,
@@ -99,6 +102,45 @@ function MobileMenu() {
   );
 }
 export function Layout() {
+  const session = useSession();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("dev-radar-session");
+    channel.onmessage = async ({ data }) => {
+      await client.cancelQueries({ queryKey: sessionKey });
+      if (data === "logout") client.setQueryData(sessionKey, null);
+      else await client.resetQueries({ queryKey: sessionKey });
+    };
+    return () => channel.close();
+  }, [client]);
+  const user = session.isError ? null : session.data;
+  useEffect(() => {
+    if (!user) return;
+    const timer = setTimeout(
+      () => client.setQueryData(sessionKey, null),
+      Math.max(0, Date.parse(user.expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [user, client]);
+  async function logout() {
+    setLoggingOut(true);
+    setLogoutError(false);
+    try {
+      await submitAuth("logout");
+      await client.cancelQueries({ queryKey: sessionKey });
+      client.setQueryData(sessionKey, null);
+      await navigate({ to: "/login", replace: true });
+    } catch {
+      setLogoutError(true);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
   const match = useMatches().at(-1);
   const title = match?.staticData.title ?? "404";
   const parent = match?.staticData.parent;
@@ -137,16 +179,57 @@ export function Layout() {
               placeholder="Search packages..."
             />
           </label>
-          <ShortcutLink
-            to="/profile"
-            aria-label="Profile"
-            className="grid cursor-pointer size-10 shrink-0 place-items-center rounded-full bg-accent text-white lg:ml-6"
-          >
-            <User />
-          </ShortcutLink>
+          {user && (
+            <ShortcutLink
+              to="/profile"
+              aria-label="Profile"
+              title={user.name}
+              className="grid cursor-pointer size-10 shrink-0 place-items-center rounded-full bg-accent text-white lg:ml-6"
+            >
+              {user.name
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((word) => Array.from(word)[0])
+                .join("")
+                .toUpperCase()}
+            </ShortcutLink>
+          )}
+          {user || session.isError ? (
+            <button
+              onClick={logout}
+              disabled={loggingOut}
+              className="cursor-pointer shrink-0 font-medium text-accent hover:underline"
+            >
+              Log out
+            </button>
+          ) : (
+            <ShortcutLink
+              to="/login"
+              className="shrink-0 font-medium text-accent"
+            >
+              Log in
+            </ShortcutLink>
+          )}
         </header>
         <main className="p-5 md:p-8">
-          <Outlet />
+          {logoutError && <p role="alert">Could not log out. Please retry.</p>}
+          {!match?.staticData.private || user ? (
+            <Outlet />
+          ) : session.isPending ? (
+            <p role="status">Checking session…</p>
+          ) : session.isError ? (
+            <p role="alert">
+              Session unavailable.{" "}
+              <button
+                className="cursor-pointer text-accent"
+                onClick={() => session.refetch()}
+              >
+                Try again
+              </button>
+            </p>
+          ) : (
+            <Navigate to="/login" replace />
+          )}
         </main>
       </div>
     </div>

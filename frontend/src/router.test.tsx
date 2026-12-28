@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -5,6 +6,16 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { createAppRouter } from "./router";
 
 beforeEach(() => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        name: "Ada",
+        email: "ada@example.org",
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+      }),
+    ),
+  );
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -18,7 +29,11 @@ afterEach(() => {
 });
 function visit(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] });
-  render(<RouterProvider router={createAppRouter(history)} />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={createAppRouter(history)} />
+    </QueryClientProvider>,
+  );
   return history;
 }
 it("navigates between sections in the same shell", async () => {
@@ -67,7 +82,9 @@ it("opens Profile from the header and returns home via the logo", async () => {
   const user = userEvent.setup();
   visit("/packages");
   const header = await screen.findByRole("banner");
-  await user.click(within(header).getByRole("link", { name: "Profile" }));
+  await user.click(
+    await within(header).findByRole("link", { name: "Profile" }),
+  );
   await screen.findByRole("heading", { name: "Profile" });
   await user.click(screen.getByRole("link", { name: "Dev Radar" }));
   await screen.findByRole("heading", { name: "Dashboard" });
@@ -114,4 +131,220 @@ it("closes the mobile menu on Escape and keyboard navigation", async () => {
   await user.keyboard("{Enter}");
   await screen.findByRole("heading", { name: "Packages" });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each(["/", "/projects", "/projects/12", "/watchlist", "/profile"])(
+  "requires login for %s",
+  async (path) => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+    const history = visit(path);
+    await screen.findByRole("heading", { name: "Log in" });
+    expect(history.location.pathname).toBe("/login");
+  },
+);
+it.each([
+  ["/packages", "Packages"],
+  ["/packages/react", "Package Details"],
+  ["/compare", "Compare"],
+])("allows guest access to %s", async (path, title) => {
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+  visit(path);
+  await screen.findByRole("heading", { name: title });
+});
+
+it("checks both password fields while typing without submitting", async () => {
+  const user = userEvent.setup();
+  const api = vi.fn(async () => new Response(null, { status: 401 }));
+  vi.stubGlobal("fetch", api);
+  visit("/register");
+  await user.type(await screen.findByLabelText("Name"), "Ada");
+  await user.type(screen.getByLabelText("Email"), "ada@example.org");
+  await user.type(screen.getByLabelText("Password"), "Abcdef1!");
+  const confirmation = screen.getByLabelText("Confirm password");
+  const submit = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Create account",
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.type(confirmation, "Abcdef1");
+  expect(screen.getByRole("alert").textContent).toMatch(/do not match/);
+  expect(submit.disabled).toBe(true);
+  await user.type(confirmation, "!");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(submit.disabled).toBe(false);
+  await user.type(screen.getByLabelText("Password"), "x");
+  expect(confirmation.getAttribute("aria-invalid")).toBe("true");
+  await user.clear(confirmation);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
+});
+it("clears the profile when the session expires", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      name: "Ada",
+      email: "ada@example.org",
+      expiresAt: new Date(Date.now() + 300).toISOString(),
+    }),
+  );
+  visit("/profile");
+  await screen.findByText("ada@example.org");
+  await screen.findByRole("heading", { name: "Log in" });
+  expect(screen.queryByText("ada@example.org")).toBeNull();
+});
+
+it("blocks registration with spaces before submitting", async () => {
+  const user = userEvent.setup();
+  visit("/register");
+  await user.type(await screen.findByLabelText("Name"), "Ada");
+  await user.type(screen.getByLabelText("Email"), "ada@example.org");
+  await user.type(screen.getByLabelText("Password"), "Abc def1!");
+  await user.type(screen.getByLabelText("Confirm password"), "Abc def1!");
+  await user.click(screen.getByRole("button", { name: "Create account" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("No spaces");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("shows unmet password rules only after confirmation starts and updates them live", async () => {
+  const user = userEvent.setup();
+  visit("/register");
+  await user.type(await screen.findByLabelText("Email"), "ada@example.org");
+  const password = await screen.findByLabelText("Password");
+  const confirm = screen.getByLabelText("Confirm password");
+  await user.type(password, "Abcdef");
+  await user.click(confirm);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.keyboard("A");
+  expect(screen.getByText(/Add a digit/).textContent).toContain(
+    "Add a special character.",
+  );
+  await user.type(password, "1");
+  expect(screen.queryByText(/Add a digit/)).toBeNull();
+  expect(screen.getByText(/Add a special character/)).toBeTruthy();
+  await user.type(password, "!");
+  expect(password.hasAttribute("aria-invalid")).toBe(false);
+  expect(screen.getByRole("alert").textContent).toContain("do not match");
+  await user.type(confirm, "bcdef1!");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each(["/login", "/register"])(
+  "validates email after password entry on %s",
+  async (path) => {
+    const user = userEvent.setup();
+    visit(path);
+    const email = await screen.findByLabelText("Email");
+    const password = screen.getByLabelText("Password");
+    const submit = screen.getByRole<HTMLButtonElement>("button", {
+      name: path === "/login" ? "Log in" : "Create account",
+    });
+    await user.type(email, "ada@example");
+    await user.click(password);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.keyboard("A");
+    expect(screen.getByRole("alert").textContent).toMatch(/valid email/);
+    expect(submit.disabled).toBe(true);
+    await user.type(email, ".org");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(submit.disabled).toBe(false);
+    await user.clear(email);
+    expect(screen.getByRole("alert").textContent).toMatch(/Enter your email/);
+  },
+);
+
+it.each(["/login", "/register"])(
+  "toggles only the primary password on %s",
+  async (path) => {
+    const user = userEvent.setup();
+    visit(path);
+    const password = await screen.findByLabelText<HTMLInputElement>("Password");
+    await user.type(password, "Abcdef1!");
+    expect(password.type).toBe("password");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password.type).toBe("text");
+    if (path === "/register") {
+      const confirm =
+        screen.getByLabelText<HTMLInputElement>("Confirm password");
+      expect(confirm.type).toBe("password");
+      expect(
+        screen.queryByRole("button", { name: /password confirmation/i }),
+      ).toBeNull();
+    }
+    screen.getByRole("button", { name: "Hide password" }).focus();
+    await user.keyboard("{Enter}");
+    expect(password.type).toBe("password");
+    expect(password.value).toBe("Abcdef1!");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("confirms an email only after the user clicks the button", async () => {
+  const token = "a".repeat(43);
+  const api = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", api);
+  visit("/confirm-email#" + token);
+  const button = await screen.findByRole("button", {
+    name: "Confirm registration",
+  });
+  expect(api).toHaveBeenCalledTimes(1);
+  await userEvent.click(button);
+  await screen.findByRole("heading", { name: "Email confirmed" });
+  expect(api).toHaveBeenCalledWith(
+    "/api/auth/confirm",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+  );
+});
+
+it("shows the check-email page without a login form after registration", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    async (url: string) =>
+      new Response(null, { status: url === "/api/auth/register" ? 201 : 401 }),
+  );
+  const history = visit("/register");
+  await user.type(await screen.findByLabelText("Name"), "Ada");
+  await user.type(screen.getByLabelText("Email"), "ada@example.org");
+  await user.type(screen.getByLabelText("Password"), "Abcdef1!");
+  await user.type(screen.getByLabelText("Confirm password"), "Abcdef1!");
+  await user.click(screen.getByRole("button", { name: "Create account" }));
+  await screen.findByRole("heading", { name: "Check your inbox" });
+  expect(history.location.pathname).toBe("/check-email");
+  expect(screen.queryByLabelText("Password")).toBeNull();
+});
+
+it("keeps logout available when the session check fails", async () => {
+  const api = vi.fn(
+    async (url: string) =>
+      new Response(null, { status: url.endsWith("/logout") ? 204 : 503 }),
+  );
+  vi.stubGlobal("fetch", api);
+  visit("/profile");
+  await screen.findByText(/Session unavailable/);
+  expect(screen.queryByRole("heading", { name: "Profile" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+  await screen.findByRole("heading", { name: "Log in" });
+  expect(api).toHaveBeenCalledWith(
+    "/api/auth/logout",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+
+it.each([
+  ["EMAIL_UNCONFIRMED", /Confirm your email/],
+  ["REQUEST_REJECTED", /Request blocked/],
+  ["UNKNOWN", /Access denied/],
+] as const)("explains login rejection %s", async (code, message) => {
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.endsWith("/me")
+      ? new Response(null, { status: 401 })
+      : Response.json({ code }, { status: 403 }),
+  );
+  const user = userEvent.setup();
+  visit("/login");
+  await user.type(await screen.findByLabelText("Email"), "ada@example.org");
+  await user.type(screen.getByLabelText("Password"), "Abcdef1!");
+  await user.click(screen.getByRole("button", { name: "Log in" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(message);
 });

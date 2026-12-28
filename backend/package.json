@@ -1,0 +1,38 @@
+{
+  "name": "dev-radar-api",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test",
+    "start": "node --env-file-if-exists=.env dist/src/main.js",
+    "test": "npm run build && node --env-file-if-exists=.env --test dist/test/*.test.js",
+    "migrate": "prisma migrate deploy",
+    "generate": "prisma generate"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11",
+    "@nestjs/core": "^11",
+    "@nestjs/platform-express": "^11",
+    "@nestjs/throttler": "^6",
+    "@prisma/client": "^6",
+    "argon2": "^0.44",
+    "cookie-parser": "^1",
+    "nodemailer": "^11.4.1",
+    "reflect-metadata": "^0.2",
+    "rxjs": "^7",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@types/cookie-parser": "^1",
+    "@types/express": "^5",
+    "@types/node": "^24",
+    "@types/nodemailer": "^8.0.2",
+    "eslint": "^9",
+    "prettier": "^3",
+    "prisma": "^6",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8"
+  }
+}
